@@ -166,24 +166,52 @@
 import express from "express";
 import bcrypt from "bcrypt";
 
-import express from "express";
-import bcrypt from "bcrypt";
-
 const app = express();
 const PORT = 3333;
 
 app.use(express.json());
 
+const users = [];
+let userId = 1;
+
+// ===== Middleware: проверка смены пароля =====
+const checkPasswordChange = (req, res, next) => {
+  const { userId } = req.body;
+
+  const user = users.find((u) => u.id === userId);
+
+  if (user && user.mustChangePassword) {
+    return res.status(403).send("You must change your password");
+  }
+
+  next();
+};
+
+// ===== Middleware: проверка роли admin =====
+const checkAdmin = (req, res, next) => {
+  const { userId } = req.body;
+
+  const user = users.find((u) => u.id === userId);
+
+  if (!user || user.role !== "admin") {
+    return res.status(403).send("Access denied");
+  }
+
+  next();
+};
+
+// ===== Проверка сервера =====
 app.get("/", (req, res) => {
   res.send("Server is running");
 });
 
-const users = [];
-let userId = 1;
-
-//========Registration====
+// ===== Регистрация =====
 app.post("/register", async (req, res) => {
   const { email, password, name } = req.body;
+
+  if (!email || !password) {
+    return res.status(400).send("Email and password required");
+  }
 
   const existingUser = users.find((u) => u.email === email);
 
@@ -204,11 +232,10 @@ app.post("/register", async (req, res) => {
 
   users.push(newUser);
 
-  res.json({ message: "User registered" });
+  res.status(201).json({ message: "User registered" });
 });
 
-
-//=====Change Password======
+// ===== Смена пароля =====
 app.post("/change-password", async (req, res) => {
   const { userId, newPassword } = req.body;
 
@@ -226,9 +253,8 @@ app.post("/change-password", async (req, res) => {
   res.send("Password changed");
 });
 
-//==========delete account======
-
-app.post("/delete-account", async (req, res) => {
+// ===== Удаление аккаунта =====
+app.post("/delete-account", checkPasswordChange, async (req, res) => {
   const { userId, password } = req.body;
 
   const userIndex = users.findIndex((u) => u.id === userId);
@@ -250,21 +276,13 @@ app.post("/delete-account", async (req, res) => {
   res.send("Account deleted");
 });
 
-//=======. ADMIN ======
-
-app.get("/admin", (req, res) => {
-  const user = users[0];
-
-  if (!user || user.role !== "admin") {
-    return res.status(403).send("Access denied");
-  }
-
+// ===== Admin route =====
+app.get("/admin", checkAdmin, (req, res) => {
   res.send("Welcome admin");
 });
 
-// ======== Change E-Mail =======
-
-app.post("/change-email", async (req, res) => {
+// ===== Смена email =====
+app.post("/change-email", checkPasswordChange, async (req, res) => {
   const { userId, password, newEmail } = req.body;
 
   const user = users.find((u) => u.id === userId);
@@ -291,5 +309,5 @@ app.post("/change-email", async (req, res) => {
 });
 
 app.listen(PORT, () => {
-  console.log(`Server running on http://localhost:${PORT}`);
+  console.log(` Server running on http://localhost:${PORT}`);
 });
